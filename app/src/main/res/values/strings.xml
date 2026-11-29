@@ -69,7 +69,7 @@
     <string name="support_development">Support development</string>
     <string name="install_methods_description">Start with normal installation. If the app still does not appear on your car screen, try assisted installation.</string>
     <string name="install_classic_option">Normal installation (Classic)</string>
-    <string name="install_assisted_option">Assisted installation · Preview</string>
+    <string name="install_assisted_option">Built-in installation · Experimental</string>
     <string name="install_assisted_description">Built into MM Auto. No Shizuku or King Installer app needed. We will guide you through phone pairing. This does not guarantee the app will appear on every car.</string>
     <string name="repair_action">Repair</string>
     <string name="internal_confirm_update">Download and install the latest available update for %1$s. Your app data will be kept.</string>
@@ -77,4 +77,6 @@
     <string name="dashboard_installed">ON YOUR PHONE</string>
     <string name="dashboard_get_started">Choose Download to get started</string>
     <string name="dashboard_stable">Official release</string>
+<string name="install_shizuku_option">Assisted installation · Shizuku</string>
+<string name="install_shizuku_description">Start Shizuku and allow MM Auto. We will continue installation here; King Installer is not needed.</string>
 </resources>

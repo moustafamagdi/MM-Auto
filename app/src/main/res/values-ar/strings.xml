@@ -69,7 +69,7 @@
     <string name="support_development">ادعم تطوير التطبيقات</string>
     <string name="install_methods_description">ابدأ بالتثبيت العادي. لو التطبيق ما ظهرش على شاشة العربية، جرّب التثبيت المساعد.</string>
     <string name="install_classic_option">التثبيت العادي (Classic)</string>
-    <string name="install_assisted_option">التثبيت المساعد · تجريبي</string>
+    <string name="install_assisted_option">التثبيت المدمج · تجريبي</string>
     <string name="install_assisted_description">مدمج في MM Auto، من غير تطبيق Shizuku أو King Installer. هنوضح لك خطوات ربط الموبايل. ظهوره على كل شاشات العربيات مش مضمون.</string>
     <string name="repair_action">إصلاح</string>
     <string name="internal_confirm_update">تحميل وتثبيت آخر تحديث متاح لتطبيق %1$s مع الحفاظ على بياناته.</string>
@@ -77,4 +77,6 @@
     <string name="dashboard_installed">على موبايلك</string>
     <string name="dashboard_get_started">اختار تنزيل عشان تبدأ</string>
     <string name="dashboard_stable">إصدار رسمي</string>
+<string name="install_shizuku_option">التثبيت المساعد · Shizuku</string>
+<string name="install_shizuku_description">شغّل Shizuku واسمح لـMM Auto، وسنكمل التثبيت هنا بدون King Installer.</string>
 </resources>

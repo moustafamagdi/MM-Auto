@@ -506,9 +506,13 @@ public final class MainActivity extends Activity {
         content.addView(text(getString(R.string.install_methods_description), 15, mutedColor, false));
         Button classic = action(getString(R.string.install_classic_option), true);
         content.addView(classic, UiStyle.actionParams(this));
+        Button shizuku = action(getString(R.string.install_shizuku_option), false);
+        shizuku.setEnabled(!downloads.hasWork() && !InstallManager.hasPending(this));
         Button assisted = action(getString(R.string.install_assisted_option), false);
         assisted.setEnabled(!downloads.hasWork() && !InstallManager.hasPending(this));
         if (app != Releases.App.AUTO) {
+            content.addView(shizuku, UiStyle.actionParams(this));
+            content.addView(text(getString(R.string.install_shizuku_description), 14, mutedColor, false));
             content.addView(assisted, UiStyle.actionParams(this));
             content.addView(text(getString(R.string.install_assisted_description), 14, mutedColor, false));
         }
@@ -521,6 +525,10 @@ public final class MainActivity extends Activity {
             if ((updateRequested || current == null) && row.release != null && row.release.isNewer(current)) install(app, InstallMode.CLASSIC);
             else if (current != null) repair(app);
             else checkReleases();
+        });
+        shizuku.setOnClickListener(v -> {
+            dialog.dismiss();
+            beginSetup(app, updateRequested || Releases.installed(getPackageManager(), app) == null ? PendingSetup.Kind.INSTALL : PendingSetup.Kind.REPAIR);
         });
         assisted.setOnClickListener(v -> {
             dialog.dismiss();
