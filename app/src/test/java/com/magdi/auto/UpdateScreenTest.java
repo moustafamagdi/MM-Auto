@@ -36,12 +36,68 @@ public class UpdateScreenTest {
     }
     Object row(Releases.App app) throws Exception { return ((Map<?,?>)field(activity,"rows")).get(app); }
     Button button(Releases.App app, String name) throws Exception { return (Button)field(row(app),name); }
+    static Button findButton(android.view.View view, String title) {
+        if(view instanceof Button && title.contentEquals(((Button)view).getText())) return (Button)view;
+        if(view instanceof android.view.ViewGroup){android.view.ViewGroup group=(android.view.ViewGroup)view;for(int i=0;i<group.getChildCount();i++){Button found=findButton(group.getChildAt(i),title);if(found!=null)return found;}}
+        return null;
+    }
+    void chooseClassic(){android.app.AlertDialog dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();assertNotNull(dialog);findButton(dialog.getWindow().getDecorView(),activity.getString(R.string.install_classic_option)).performClick();}
+    @Test public void helpNoLongerOffersInstallation() throws Exception {
+        invoke(activity,"showHelp",new Class<?>[]{Releases.App.class},Releases.App.TUBE);
+        android.app.AlertDialog dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertEquals(activity.getString(R.string.diagnostics),dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).getText());
+        assertNull(findButton(dialog.getWindow().getDecorView(),activity.getString(R.string.try_shizuku)));
+    }
+    @Test public void assistedChoiceOpensBuiltInSetupForSelectedAppWithoutStartingDownload() throws Exception {
+        button(Releases.App.IPTV,"install").performClick();
+        android.app.AlertDialog dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        findButton(dialog.getWindow().getDecorView(),activity.getString(R.string.install_assisted_option)).performClick();
+        android.content.Intent started=Shadows.shadowOf(activity).getNextStartedActivity();
+        assertEquals(InternalInstallActivity.class.getName(),started.getComponent().getClassName());
+        assertEquals("IPTV",started.getStringExtra("app"));assertFalse(queue.hasWork());
+    }
+    @Test public void installedCurrentAppShowsRepairBesideOpen() throws Exception {
+        android.content.pm.PackageInfo info=new android.content.pm.PackageInfo();info.packageName=Releases.App.TUBE.packageName;info.versionName="999";info.setLongVersionCode(99999);info.applicationInfo=new android.content.pm.ApplicationInfo();info.applicationInfo.packageName=info.packageName;
+        Shadows.shadowOf(context.getPackageManager()).installPackage(info);
+        invoke(activity,"render",new Class<?>[]{Releases.App.class},Releases.App.TUBE);
+        assertEquals(activity.getString(R.string.open),button(Releases.App.TUBE,"install").getText());
+        assertEquals(android.view.View.VISIBLE,button(Releases.App.TUBE,"installOptions").getVisibility());
+        assertEquals(activity.getString(R.string.repair_action),button(Releases.App.TUBE,"installOptions").getText());
+        assertSame(button(Releases.App.TUBE,"install").getParent(),button(Releases.App.TUBE,"installOptions").getParent());
+    }
+    @Test public void availableUpdateDoesNotHideRepairAndChoicesKeepDifferentIntent() throws Exception {
+        android.content.pm.PackageInfo info=new android.content.pm.PackageInfo();info.packageName=Releases.App.TUBE.packageName;info.versionName="1";info.setLongVersionCode(1);info.applicationInfo=new android.content.pm.ApplicationInfo();info.applicationInfo.packageName=info.packageName;
+        Shadows.shadowOf(context.getPackageManager()).installPackage(info);
+        invoke(activity,"render",new Class<?>[]{Releases.App.class},Releases.App.TUBE);
+        assertEquals(activity.getString(R.string.update),button(Releases.App.TUBE,"install").getText());
+        assertEquals(android.view.View.VISIBLE,button(Releases.App.TUBE,"installOptions").getVisibility());
+        assertEquals(android.view.View.VISIBLE,button(Releases.App.TUBE,"openInstalled").getVisibility());
+        button(Releases.App.TUBE,"install").performClick();
+        android.app.AlertDialog dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        findButton(dialog.getWindow().getDecorView(),activity.getString(R.string.install_assisted_option)).performClick();
+        assertTrue(Shadows.shadowOf(activity).getNextStartedActivity().getBooleanExtra("update_requested",false));
+        button(Releases.App.TUBE,"installOptions").performClick();
+        dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        findButton(dialog.getWindow().getDecorView(),activity.getString(R.string.install_assisted_option)).performClick();
+        assertFalse(Shadows.shadowOf(activity).getNextStartedActivity().getBooleanExtra("update_requested",true));
+        assertFalse(queue.hasWork());
+    }
+    @Test public void cardDetailsKeepNotesHelpAndManualApkAccessible() throws Exception {
+        invoke(activity,"showVersion",new Class<?>[]{Releases.App.class},Releases.App.TUBE);
+        android.app.AlertDialog dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertNotNull(findButton(dialog.getWindow().getDecorView(),activity.getString(R.string.whats_new)));
+        assertNotNull(findButton(dialog.getWindow().getDecorView(),activity.getString(R.string.troubleshoot)));
+        assertEquals(activity.getString(R.string.choose_apk),dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).getText());
+        assertEquals(android.view.View.GONE,button(Releases.App.TUBE,"repair").getVisibility());
+        dialog.dismiss();
+    }
     void drain() throws Exception {
         ((ExecutorService)field(activity,"worker")).submit(() -> {}).get(5,TimeUnit.SECONDS);
         Shadows.shadowOf(Looper.getMainLooper()).idle();
     }
     @Before public void setup() throws Exception {
         context=RuntimeEnvironment.getApplication();
+        PendingSetup.clear(context);
         context.getSharedPreferences("download_queue",0).edit().clear().commit();
         context.getSharedPreferences("install",0).edit().clear().commit();
         context.getSharedPreferences("release_checks_v1",0).edit().clear().commit();
@@ -60,11 +116,49 @@ public class UpdateScreenTest {
         if(screen!=null)screen.pause().stop().destroy();
         releaseDownloads.countDown(); downloadsWorker.shutdownNow();
     }
+    @Test public void classicRepairRefreshesSavedResultAfterPackageChange() throws Exception {
+        String pkg=Releases.App.TUBE.packageName;
+        android.content.pm.PackageInfo info=new android.content.pm.PackageInfo();info.packageName=pkg;info.lastUpdateTime=100;
+        info.applicationInfo=new android.content.pm.ApplicationInfo();info.applicationInfo.packageName=pkg;
+        Shadows.shadowOf(context.getPackageManager()).installPackage(info);
+        InstallManager.recordAttempt(context,pkg,InstallMode.SHIZUKU,"Old Shizuku failure");
+        RepairState.mark(context,pkg);
+        info.lastUpdateTime=200;Shadows.shadowOf(context.getPackageManager()).installPackage(info);
+        Shadows.shadowOf(context.getPackageManager()).setInstallSourceInfo(pkg,"com.android.vending","com.android.vending");
+        invoke(activity,"checkRepairPending",new Class<?>[]{});
+        String latest=InstallManager.lastAttempt(context,pkg);
+        assertTrue(latest,latest.contains("Method: CLASSIC"));assertTrue(latest,latest.contains("Install metadata: MATCH"));
+        assertFalse(latest.contains("Old Shizuku failure"));assertFalse(latest.contains("pending"));
+        assertFalse(RepairState.takeFinished(context,pkg));
+    }
+    @Test public void mainInstallIgnoresOldShizukuPreferenceAndKeepsClassic() throws Exception {
+        assertEquals(activity.getString(R.string.download),button(Releases.App.TUBE,"install").getText());
+        InstallManager.setMode(context,InstallMode.SHIZUKU);button(Releases.App.TUBE,"install").performClick(); chooseClassic();
+        assertEquals(InstallMode.CLASSIC,queue.get(Releases.App.TUBE).mode);
+    }
+    @Test public void returningFromCancelledStandaloneInstallDoesNotBlockTheQueue() throws Exception {
+        InstallManager.markPending(context,Releases.App.TUBE.packageName);
+        invoke(activity,"markStandalone",new Class<?>[]{Releases.App.class},Releases.App.TUBE);
+        context.getSharedPreferences("ui",0).edit().putBoolean("standalone_covered",true).commit();
+        invoke(activity,"finishStandaloneReturn",new Class<?>[]{});
+        assertFalse(InstallManager.hasPending(context));
+        assertEquals(activity.getString(R.string.install_incomplete),field(row(Releases.App.TUBE),"note"));
+        assertNull(field(row(Releases.App.TUBE),"attributionMatch"));
+    }
+    @Test public void freshInstallGuideRestoresTargetAfterRecreationWithoutAutoInstall() throws Exception {
+        invoke(activity,"beginSetup",new Class<?>[]{Releases.App.class,PendingSetup.Kind.class},Releases.App.TUBE,PendingSetup.Kind.INSTALL);
+        assertEquals(Releases.App.TUBE,PendingSetup.read(context).app);
+        screen.recreate();activity=screen.get();drain();
+        assertEquals(PendingSetup.Kind.INSTALL,PendingSetup.read(context).kind);
+        assertNotNull(field(activity,"shizukuGuide"));assertFalse(queue.hasWork());
+        ShizukuGuide guide=(ShizukuGuide)field(activity,"shizukuGuide");
+        guide.dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick();assertNull(PendingSetup.read(context));
+    }
     @Test public void actualButtonsAllowParallelDownloadsAndImmediateIndependentCancel() throws Exception {
-        assertTrue(button(Releases.App.IPTV,"install").performClick());
+        assertTrue(button(Releases.App.IPTV,"install").performClick()); chooseClassic();
         assertFalse(button(Releases.App.IPTV,"install").isEnabled());
         assertTrue(button(Releases.App.TUBE,"install").isEnabled());
-        button(Releases.App.TUBE,"install").performClick();
+        button(Releases.App.TUBE,"install").performClick(); chooseClassic();
         assertTrue(queue.occupied(Releases.App.IPTV)); assertTrue(queue.occupied(Releases.App.TUBE));
         button(Releases.App.IPTV,"cancel").performClick();
         assertTrue(button(Releases.App.IPTV,"install").isEnabled());

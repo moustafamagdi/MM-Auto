@@ -6,6 +6,7 @@ public final class SharedSupportProvider extends ContentProvider {
  public Bundle call(String method,String arg,Bundle extras){
   String[] callers=getContext().getPackageManager().getPackagesForUid(Binder.getCallingUid());
   if(callers==null||callers.length!=1||!SharedSupportIdentity.trusted(getContext().getPackageManager(),callers[0]))throw new SecurityException("Untrusted caller");
+  if("update_channel".equals(method)&&arg==null&&extras==null){Bundle b=new Bundle();b.putBoolean("preview",ReleaseChannel.preview(getContext()));return b;}
   if(!"identity".equals(method)||arg!=null||extras!=null)throw new IllegalArgumentException("Unsupported operation");
   SharedSupportIdentity.Identity id=SharedSupportIdentity.owned(getContext());Bundle b=new Bundle();b.putString("id",id.id);b.putString("secret",id.secret);return b;
  }

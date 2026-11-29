@@ -5,16 +5,9 @@ import com.magdi.auto.SupportEvents;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
-import android.content.pm.Signature;
 import android.net.Uri;
 
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.InputStream;
-import java.util.Arrays;
-import java.util.HashSet;
 
 /** APKs must pass the existing package, pinned-certificate and version verifier before dispatch. */
 public final class InstallManager {
@@ -41,7 +34,8 @@ public final class InstallManager {
     public static final class PendingResult {
         public final PendingStatus status;
         public final boolean repair;
-        PendingResult(PendingStatus status, boolean repair) { this.status = status; this.repair = repair; }
+        public final InstallMode method;
+        PendingResult(PendingStatus status, boolean repair, InstallMode method) { this.status = status; this.repair = repair; this.method = method; }
     }
 
     interface InstallerLauncher { ShellRunner.Output open(Context context, Intent intent) throws Exception; }
@@ -49,8 +43,17 @@ public final class InstallManager {
     private InstallManager() {}
 
     public static InstallMode mode(Context context) {
-        try { return InstallMode.valueOf(prefs(context).getString(MODE, InstallMode.CLASSIC.name())); }
-        catch (IllegalArgumentException unknown) { return InstallMode.CLASSIC; }
+        try {
+            InstallMode saved = InstallMode.valueOf(prefs(context).getString(MODE, InstallMode.CLASSIC.name()));
+            if (saved == InstallMode.INTERNAL_ADB) throw new IllegalArgumentException("Explicit preview action only");
+            return saved;
+        }
+        catch (IllegalArgumentException unknown) {
+            // Old Root choices are retired, never executed or reused for imported files.
+            prefs(context).edit().putString(MODE, InstallMode.CLASSIC.name()).commit();
+            context.getSharedPreferences("ui", 0).edit().remove("pending_local").commit();
+            return InstallMode.CLASSIC;
+        }
     }
 
     public static void setMode(Context context, InstallMode mode) {
@@ -84,19 +87,18 @@ public final class InstallManager {
                 return fail("The verified APK URI does not match this installation request.");
             SystemInstaller target = SystemInstaller.resolve(context.getPackageManager(), apk);
             target.grant(context, apk);
-            markPending(context, packageName, apk, repair);
+            markPending(context, packageName, apk, repair, InstallMode.SHIZUKU);
             ShellRunner.Output out = launcher.open(context, target.intent);
             if (!out.activityStarted()) {
                 SupportEvents.event("install",packageName,"failed","SHIZUKU");
                 clearPending(context, packageName);
-                return fail("Could not open the system installer through Shizuku. " + explain(out.text));
+                recordAttempt(context, packageName, InstallMode.SHIZUKU, "Failure: " + out.text);
+                return fail("Could not open the system installer through Shizuku.");
             }
             String message = "Android installer opened through Shizuku. Confirm installation, then return to MM Auto. "
                     + "Installed by and Requested by have not been verified yet.";
-            prefs(context).edit().putString("last_" + packageName,
-                    "Shizuku UserService -> " + target.intent.getComponent().flattenToShortString()
-                    + "; awaiting package change").apply();
-            SupportEvents.event("install",packageName,"pending","SHIZUKU");
+            recordAttempt(context, packageName, InstallMode.SHIZUKU,
+                    "Android installation pending; Shizuku UserService -> " + target.intent.getComponent().flattenToShortString());
             return new Outcome(false, true, message);
         } catch (Exception failure) {
             SupportEvents.event("install",packageName,"failed","SHIZUKU");
@@ -104,98 +106,63 @@ public final class InstallManager {
             // Also revoke if a failure occurred before markPending could save the URI.
             try { context.revokeUriPermission(apk, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
             catch (RuntimeException ignored) { }
-            return fail("Could not open the system installer through Shizuku. " + detail(failure));
+            recordAttempt(context, packageName, InstallMode.SHIZUKU, "Failure: " + detail(failure));
+            return fail("Could not open the system installer through Shizuku.");
         }
     }
 
-    /** The legacy silent route is now Root-only. Shizuku can never fall back to pm install. */
-    public static Outcome installPrivileged(Context context, InstallMode mode, File apk,
-                                            String packageName, Status status) {
-        SupportEvents.event("install",packageName,"started",mode.name());
-        if (mode != InstallMode.ROOT) return fail("Use the Android installer for Classic or Shizuku.");
-        try (InputStream input = new FileInputStream(apk)) {
-            status.update("Installing as root…");
-            ShellRunner.Output out = ShellRunner.run(PackageTool.asRoot(
-                    PackageTool.installCommand(apk.length(), InstallIdentity.PLAY_STORE)), input, 180);
-            if (!out.installed()) {SupportEvents.event("install",packageName,"failed",mode.name());return fail(explain(out.text));}
-            return verifyAndFix(context, mode, packageName, status, "Installed. ");
-        } catch (Exception failure) { SupportEvents.event("install",packageName,"failed",mode.name());return fail("Install failed. " + detail(failure)); }
-    }
-
-    /** Read-only for Classic/Shizuku. Root retains its explicit privileged repair behavior. */
+    /** Read-only metadata check. Never reinstalls or changes application data. */
     public static Outcome verifyAndFix(Context context, InstallMode mode, String packageName,
                                        Status status, String prefix) {
-        PackageManager pm = context.getPackageManager();
-        InstallIdentity identity = InstallIdentity.read(pm, packageName);
+        InstallIdentity identity = InstallIdentity.read(context.getPackageManager(), packageName);
         if (!identity.installed) return fail(prefix + "The app is not installed.");
-        if (identity.matchesExpectedPair(pm)) return checked(context, packageName, identity, prefix);
-        if (mode == InstallMode.ROOT) {
-            try {
-                status.update("Checking the Root install source…");
-                ShellRunner.run(PackageTool.asRoot(PackageTool.setInstallerCommand(
-                        packageName, InstallIdentity.PLAY_STORE)), null, 30);
-                identity = InstallIdentity.read(pm, packageName);
-                if (!identity.matchesExpectedPair(pm)) {
-                    status.update("Reinstalling the verified cached APK as Root…");
-                    reinstallRoot(context, packageName);
-                    identity = InstallIdentity.read(pm, packageName);
-                }
-            } catch (Exception ignored) {
-                // Report the actual pair, never turn command success into an attribution match.
-            }
-        }
-        return checked(context, packageName, identity, prefix);
+        return checked(context, mode, packageName, identity, prefix);
     }
 
-    private static Outcome checked(Context context, String packageName, InstallIdentity identity, String prefix) {
-        boolean match = identity.matchesExpectedPair(context.getPackageManager());
-        SupportEvents.event("install-check",packageName,match?"match":"mismatch",mode(context).name());
+    private static Outcome checked(Context context, InstallMode method, String packageName, InstallIdentity identity, String prefix) {
+        boolean match = matchesRecordedRoute(context, packageName, identity);
+        SupportEvents.event("install-check",packageName,match?"match":"mismatch",method == null ? "unknown" : method.name());
         String message = prefix + "Install metadata: " + (match ? "MATCH" : "MISMATCH") + ".\n"
                 + identity.describe() + "\nAndroid Auto visibility/playback: NOT_TESTED.";
-        prefs(context).edit().putString("last_" + packageName, message).apply();
+        recordAttempt(context, packageName, method, message);
         return new Outcome(match, message);
     }
 
-    private static void reinstallRoot(Context context, String packageName) throws Exception {
-        File apk = new File(new File(context.getCacheDir(), "releases"), packageName + ".apk");
-        if (!apk.isFile()) return;
-        PackageManager pm = context.getPackageManager();
-        PackageInfo archive = pm.getPackageArchiveInfo(apk.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
-        PackageInfo current = pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES);
-        if (archive == null || !packageName.equals(archive.packageName)
-                || archive.getLongVersionCode() != current.getLongVersionCode() || !sameSigners(archive, current)) return;
-        try (InputStream input = new FileInputStream(apk)) {
-            ShellRunner.run(PackageTool.asRoot(PackageTool.installCommand(
-                    apk.length(), InstallIdentity.PLAY_STORE)), input, 180);
-        }
-    }
-
-    private static boolean sameSigners(PackageInfo first, PackageInfo second) {
-        if (first.signingInfo == null || second.signingInfo == null) return false;
-        Signature[] a = first.signingInfo.getApkContentsSigners();
-        Signature[] b = second.signingInfo.getApkContentsSigners();
-        return a != null && b != null && a.length > 0
-                && new HashSet<>(Arrays.asList(a)).equals(new HashSet<>(Arrays.asList(b)));
-    }
-
     public static void markPending(Context context, String packageName) {
-        markPending(context, packageName, null, false);
+        markPending(context, packageName, null, false, InstallMode.CLASSIC);
     }
 
     public static void markPending(Context context, String packageName, Uri uri, boolean repair) {
-        SupportEvents.event(repair?"repair":"install",packageName,"pending",mode(context).name());
+        markPending(context, packageName, uri, repair, InstallMode.CLASSIC);
+    }
+
+    public static void markPending(Context context, String packageName, Uri uri, boolean repair, InstallMode method) {
+        SupportEvents.event(repair?"repair":"install",packageName,"pending",method.name());
         long before = lastUpdate(context.getPackageManager(), packageName);
         SharedPreferences.Editor edit = prefs(context).edit()
                 .putString(PENDING + packageName, before + "|" + System.currentTimeMillis())
-                .putBoolean("repair_" + packageName, repair);
+                .putBoolean("repair_" + packageName, repair)
+                .putString("route_" + packageName, method.name());
         if (uri == null) edit.remove("uri_" + packageName); else edit.putString("uri_" + packageName, uri.toString());
         if (!edit.commit()) throw new IllegalStateException("Could not save the pending installation.");
+        recordAttempt(context, packageName, method, "Android installation pending; no completion observed yet.");
     }
 
     public static void clearPending(Context context, String packageName) {
+        String pending = prefs(context).getString(PENDING + packageName, null);
+        if (pending != null) try {
+            String[] parts = pending.split("\\|");
+            if (pendingStatus(Long.parseLong(parts[0]), lastUpdate(context.getPackageManager(), packageName),
+                    System.currentTimeMillis() - Long.parseLong(parts[1])) == PendingStatus.WAITING) {
+                InstallMode method = null;
+                try { method = InstallMode.valueOf(prefs(context).getString("route_" + packageName, "")); }
+                catch (IllegalArgumentException legacy) { }
+                recordAttempt(context, packageName, method, "No installation completion was observed before tracking ended.");
+            }
+        } catch (RuntimeException invalid) { /* Retire corrupt state without inventing a result. */ }
         String uri = prefs(context).getString("uri_" + packageName, null);
         prefs(context).edit().remove(PENDING + packageName).remove("uri_" + packageName)
-                .remove("repair_" + packageName).apply();
+                .remove("repair_" + packageName).remove("route_" + packageName).apply();
         if (uri != null) {
             try { context.revokeUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION); }
             catch (RuntimeException ignored) { }
@@ -207,7 +174,10 @@ public final class InstallManager {
         SharedPreferences prefs = prefs(context);
         String value = prefs.getString(PENDING + packageName, null);
         boolean repair = prefs.getBoolean("repair_" + packageName, false);
-        if (value == null) return new PendingResult(PendingStatus.NONE, false);
+        InstallMode method = null;
+        try { method = InstallMode.valueOf(prefs.getString("route_" + packageName, "")); }
+        catch (IllegalArgumentException legacy) { /* Never infer an old attempt from current settings. */ }
+        if (value == null) return new PendingResult(PendingStatus.NONE, false, null);
         PendingStatus result;
         try {
             String[] parts = value.split("\\|");
@@ -216,8 +186,13 @@ public final class InstallManager {
             result = pendingStatus(before, lastUpdate(context.getPackageManager(), packageName),
                     System.currentTimeMillis() - started);
         } catch (RuntimeException invalid) { result = PendingStatus.EXPIRED; }
-        if (result == PendingStatus.FINISHED || result == PendingStatus.EXPIRED) {SupportEvents.event("install",packageName,result==PendingStatus.FINISHED?"finished":"expired",mode(context).name());clearPending(context, packageName);}
-        return new PendingResult(result, repair);
+        if (result == PendingStatus.FINISHED || result == PendingStatus.EXPIRED) {
+            SupportEvents.event(repair ? "repair" : "install",packageName,
+                    result==PendingStatus.FINISHED?"finished":"expired",method == null ? "unknown" : method.name());
+            if (result == PendingStatus.EXPIRED) recordAttempt(context, packageName, method, "Installation completion was not observed before the waiting period expired.");
+            clearPending(context, packageName);
+        }
+        return new PendingResult(result, repair, method);
     }
 
     public static boolean hasPending(Context context) {
@@ -230,8 +205,32 @@ public final class InstallManager {
         return after > 0 && after != before ? PendingStatus.FINISHED : PendingStatus.WAITING;
     }
 
+    public static void recordFailure(Context context, String packageName, String detail) {
+        recordAttempt(context, packageName, null, "Failure: " + detail);
+    }
+
+    public static void recordAttempt(Context context, String packageName, InstallMode method, String message) {
+        prefs(context).edit().putString("last_" + packageName, message)
+                .putLong("last_at_" + packageName, System.currentTimeMillis())
+                .putString("last_method_" + packageName, method == null ? "UNKNOWN" : method.name()).commit();
+    }
+
     public static String lastAttempt(Context context, String packageName) {
-        return prefs(context).getString("last_" + packageName, "No verified result recorded.");
+        SharedPreferences p = prefs(context);
+        String message = p.getString("last_" + packageName, null);
+        if (message == null) return "No recorded attempt.";
+        long at = p.getLong("last_at_" + packageName, 0);
+        String time = at == 0 ? "Unknown (saved by an older version)" : java.time.Instant.ofEpochMilli(at).toString();
+        return "Recorded at: " + time + "\nMethod: " + p.getString("last_method_" + packageName, "UNKNOWN")
+                + "\n" + message.replace("\nAndroid Auto visibility/playback: NOT_TESTED.", "");
+    }
+
+    /** A shell initiator is expected only for our explicitly recorded internal ADB route. */
+    public static boolean matchesRecordedRoute(Context context, String packageName, InstallIdentity identity) {
+        boolean internal = InstallMode.INTERNAL_ADB.name().equals(prefs(context).getString("last_method_" + packageName, ""));
+        return identity.matchesExpectedPair(context.getPackageManager())
+                || (internal && identity.installed && identity.viaPlayStore()
+                    && "com.android.shell".equals(identity.initiating));
     }
 
     private static long lastUpdate(PackageManager pm, String packageName) {

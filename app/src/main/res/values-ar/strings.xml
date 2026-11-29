@@ -36,14 +36,13 @@
     <string name="diagnostics">الدعم والتشخيص</string>
     <string name="share">مشاركة</string>
     <string name="close">إغلاق</string>
-    <string name="repair_action">إصلاح التثبيت</string>
-    <string name="help_description">إذا لم يظهر التطبيق المثبّت في Android Auto، يمكنك تجربة إصلاح التثبيت أو مشاركة تقرير التشخيص.</string>
+    <string name="help_description">اعرض تفاصيل المشكلة أو شارك تقرير التشخيص. لاختيارات التثبيت، استخدم زر تحميل أو إصلاح.</string>
     <string name="allow_install_title">السماح بتثبيت التطبيقات</string>
     <string name="allow_install_description">يحتاج أندرويد إذن تثبيت التطبيقات من MM Auto. اسمح به في الشاشة التالية، ثم ارجع واضغط مرة أخرى.</string>
     <string name="continue_action">متابعة</string>
     <string name="cancel">إلغاء</string>
     <string name="downloading">جارٍ التحميل · %1$d%%</string>
-    <string name="preparing">جارٍ تجهيز APK…</string>
+    <string name="preparing">جاري تنزيل التطبيق…</string>
     <string name="verifying">جارٍ التحقق من APK…</string>
     <string name="ready_install">جاهز للتثبيت</string>
     <string name="cancel_download">إلغاء التجهيز</string>
@@ -51,7 +50,7 @@
     <string name="cancelled">تم إلغاء التجهيز</string>
     <string name="installing">جارٍ التثبيت…</string>
     <string name="prepare_failed">تعذّر تجهيز APK. جرّب التحميل اليدوي.</string>
-    <string name="install_failed">تعذّر فتح شاشة تثبيت أندرويد.</string>
+    <string name="install_failed">تعذّر بدء التثبيت. حاول تاني أو افتح المساعدة.</string>
     <string name="manual_instructions">افتح صفحة الإصدارات وحمّل APK من Assets، ثم ارجع واختر الملف. سيتحقق MM Auto منه قبل التثبيت.</string>
     <string name="self_update">يتوفر تحديث لـ MM Auto</string>
     <string name="alerts_failed">تعذّرت جدولة إشعارات التحديث. حاول مجددًا.</string>
@@ -68,4 +67,16 @@
     <string name="queue_verify_failed">هذا الملف لم يعد مطلوبًا أو تعذر التحقق منه. افحص التحديثات مجددًا.</string>
     <string name="queue_permission">يلزم السماح بالتثبيت. أعد تفعيل الإذن ثم اضغط متابعة.</string>
     <string name="support_development">ادعم تطوير التطبيقات</string>
+    <string name="install_methods_description">ابدأ بالتثبيت العادي. لو التطبيق ما ظهرش على شاشة العربية، جرّب التثبيت المساعد.</string>
+    <string name="install_classic_option">التثبيت العادي (Classic)</string>
+    <string name="install_assisted_option">التثبيت المدمج · تجريبي</string>
+    <string name="install_assisted_description">مدمج في MM Auto، من غير تطبيق Shizuku أو King Installer. هنوضح لك خطوات ربط الموبايل. ظهوره على كل شاشات العربيات مش مضمون.</string>
+    <string name="repair_action">إصلاح</string>
+    <string name="internal_confirm_update">تحميل وتثبيت آخر تحديث متاح لتطبيق %1$s مع الحفاظ على بياناته.</string>
+    <string name="dashboard_heading">تطبيقاتك، جاهزة للعربية</string>
+    <string name="dashboard_installed">على موبايلك</string>
+    <string name="dashboard_get_started">اختار تنزيل عشان تبدأ</string>
+    <string name="dashboard_stable">إصدار رسمي</string>
+<string name="install_shizuku_option">التثبيت المساعد · Shizuku</string>
+<string name="install_shizuku_description">شغّل Shizuku واسمح لـMM Auto، وسنكمل التثبيت هنا بدون King Installer.</string>
 </resources>
