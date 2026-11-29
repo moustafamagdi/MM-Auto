@@ -221,6 +221,7 @@ public final class MainActivity extends Activity {
         ReleaseCache.preferences(this).registerOnSharedPreferenceChangeListener(releaseChanges);
         downloads.listen(downloadsChanged);
         loadReleaseCache(true);
+        showUpdateTarget(getIntent());
         if (PendingSetup.read(this) != null) {
             showShizukuGuide(PendingSetup.read(this).app);
         } else if (savedState != null && savedState.containsKey("shizuku_guide")) {
@@ -267,7 +268,22 @@ public final class MainActivity extends Activity {
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        setIntent(intent);
+        showUpdateTarget(intent);
         if (!busy) checkReleases();
+    }
+
+    private void showUpdateTarget(Intent intent) {
+        Releases.App app=UpdateTarget.read(intent);
+        if(app==null)return;
+        Row row=rows.get(app);
+        if(row==null)return;
+        row.card.post(()->{
+            if(isDestroyed())return;
+            row.card.requestRectangleOnScreen(new android.graphics.Rect(0,0,row.card.getWidth(),row.card.getHeight()),false);
+            row.status.announceForAccessibility(app.title);
+        });
+        if(!busy)checkReleases();
     }
 
     private void changeUpdateAlerts() {
