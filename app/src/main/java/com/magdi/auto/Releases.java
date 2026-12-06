@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
 import java.util.zip.ZipFile;
 
 final class Releases {
-    private static final long MAX_APK_BYTES = 100 * 1024 * 1024;
+    static final long MAX_APK_BYTES = 256 * 1024 * 1024;
     private static final String OWNER = "moustafamagdi";
     private static final String SIGNER =
             "6d9d30d8f427a6cfc0241831d1e324e684fe2aefda72925c89ef872bf3a5ab65";
@@ -60,8 +60,14 @@ final class Releases {
         final long size;
         final String digest;
         final boolean preview;
+        final String abi;
 
         Release(String version, long versionCode, URL url, long size, String digest, boolean preview) {
+            this(version, versionCode, url, size, digest, preview, "");
+        }
+
+        Release(String version, long versionCode, URL url, long size, String digest, boolean preview, String abi) {
+            this.abi = abi;
             this.version = version;
             this.versionCode = versionCode;
             this.url = url;
@@ -155,15 +161,25 @@ final class Releases {
     }
 
     static Release parse(App app, JSONObject release) throws Exception {
+        return parse(app, release, android.os.Build.SUPPORTED_ABIS);
+    }
+
+    static Release parse(App app, JSONObject release, String[] supportedAbis) throws Exception {
         if (release.optBoolean("draft")) return null;
         JSONArray assets = release.getJSONArray("assets");
         Release selected = null;
+        int selectedRank = Integer.MAX_VALUE;
+        Set<String> seen = new java.util.HashSet<>();
         for (int i = 0; i < assets.length(); i++) {
             JSONObject asset = assets.getJSONObject(i);
             String filename = asset.getString("name");
             Matcher name = app.assetName.matcher(filename);
-            boolean canonical = app.canonicalName.equals(filename);
+            String abi = assetAbi(app, filename);
+            boolean canonical = app.canonicalName.equals(filename) || !abi.isEmpty();
             if ((!canonical && !name.matches()) || !"uploaded".equals(asset.optString("state"))) continue;
+            if (!seen.add(abi.isEmpty() ? "universal" : abi)) throw new IOException("More than one APK for the same architecture.");
+            int rank = abi.isEmpty() ? 100 : abiRank(abi, supportedAbis);
+            if (rank < 0) continue;
             URL download = new URL(asset.getString("browser_download_url"));
             if (!safeUrl(download, Set.of("github.com")) ||
                     !download.getPath().startsWith("/" + OWNER + "/" + app.repo + "/releases/download/")) {
@@ -175,7 +191,7 @@ final class Releases {
             if (!digest.isEmpty() && !digest.matches("sha256:[a-fA-F0-9]{64}")) {
                 throw new IOException("Invalid release checksum.");
             }
-            if (selected != null) throw new IOException("More than one official APK was found.");
+
             Matcher label = Pattern.compile("^versionCode=(\\d{1,10})$").matcher(asset.optString("label"));
             long versionCode = label.matches() ? Long.parseLong(label.group(1)) : 0;
             String version;
@@ -199,9 +215,43 @@ final class Releases {
                     throw new IOException("Missing version metadata for canonical APK.");
                 version = tag.startsWith("v") ? tag.substring(1) : tag;
             } else version = name.group(1);
-            selected = new Release(version, versionCode, download, size, digest, release.optBoolean("prerelease"));
+            if (rank < selectedRank) {
+                selectedRank = rank;
+                selected = new Release(version, versionCode, download, size, digest, release.optBoolean("prerelease"), abi);
+            }
         }
         return selected;
+    }
+
+    private static final Set<String> ABIS = Set.of("arm64-v8a", "armeabi-v7a", "x86", "x86_64");
+
+    static String assetAbi(App app, String filename) {
+        String prefix = app.canonicalName.substring(0, app.canonicalName.length() - 4) + "-";
+        if (!filename.startsWith(prefix) || !filename.endsWith(".apk")) return "";
+        String abi = filename.substring(prefix.length(), filename.length() - 4);
+        return ABIS.contains(abi) ? abi : "";
+    }
+
+    private static int abiRank(String abi, String[] supported) {
+        if (supported != null) for (int i = 0; i < supported.length; i++) if (abi.equals(supported[i])) return i;
+        return -1;
+    }
+
+    static void validateAbi(File file, String abi, String[] supported) throws IOException {
+        if (abi.isEmpty()) return;
+        if (abiRank(abi, supported) < 0) throw new IOException("APK architecture is incompatible with this device.");
+        try (ZipFile zip = new ZipFile(file)) {
+            Set<String> nativeAbis = new java.util.HashSet<>();
+            java.util.Enumeration<? extends java.util.zip.ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                String name = entries.nextElement().getName();
+                if (name.startsWith("lib/") && name.endsWith(".so")) {
+                    String[] parts = name.split("/");
+                    if (parts.length == 3) nativeAbis.add(parts[1]);
+                }
+            }
+            if (!nativeAbis.equals(Set.of(abi))) throw new IOException("APK native libraries do not match the selected architecture.");
+        }
     }
 
     static File download(App app, Release release, File cache, PackageManager pm) throws Exception {
@@ -244,6 +294,7 @@ final class Releases {
     }
 
     static void validate(App app, Release release, File file, PackageManager pm) throws Exception {
+        validateAbi(file, release.abi, android.os.Build.SUPPORTED_ABIS);
         PackageInfo archive = pm.getPackageArchiveInfo(file.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
         if (archive == null || !app.packageName.equals(archive.packageName) || !officialSigner(archive)) {
             throw new IOException("APK package or signing certificate is incorrect.");

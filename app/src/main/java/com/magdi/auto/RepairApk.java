@@ -19,7 +19,7 @@ import java.util.zip.ZipFile;
 final class RepairApk {
     // Kept equal to Releases.SIGNER by a regression test; never trust an arbitrary installed signer.
     static final String SIGNER = "6d9d30d8f427a6cfc0241831d1e324e684fe2aefda72925c89ef872bf3a5ab65";
-    static final long MAX_BYTES = 100 * 1024 * 1024;
+    static final long MAX_BYTES = Releases.MAX_APK_BYTES;
 
     private RepairApk() {}
 

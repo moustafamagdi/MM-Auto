@@ -7,8 +7,8 @@ android {
         applicationId 'com.magdi.auto'
         minSdk 30
         targetSdk 36
-        versionCode 42
-        versionName "0.2.37"
+        versionCode 43
+        versionName "0.2.38"
     }
     buildTypes {
         debug { applicationIdSuffix '.debug' }
