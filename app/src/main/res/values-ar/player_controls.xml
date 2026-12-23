@@ -1,0 +1,13 @@
+<resources>
+    <string name="player_controls">التحكم في المشغّل</string>
+    <string name="tube_remote">فتح ريموت MM Tube</string>
+    <string name="iptv_remote">فتح ريموت MM IPTV</string>
+    <string name="maps_directions">تعليمات Google Maps</string>
+    <string name="maps_disclosure">صلاحية أندرويد تشمل كل الإشعارات. يقرأ MM Auto تعليمات الملاحة من Google Maps فقط ويعرضها في MM Tube وMM IPTV عند فتحهما دون حفظ التعليمات.</string>
+    <string name="maps_access">الوصول للإشعارات</string>
+    <string name="seek_step">مدة التقديم والترجيع في العربية</string>
+    <string name="double_seek">الضغط مرتين على الفيديو بملء الشاشة للتقديم والترجيع</string>
+    <string name="remote_missing">غير متاح. تحقق من تثبيت التطبيق وتوقيعه.</string>
+    <string name="maps_ready">تم منح الصلاحية</string>
+    <string name="maps_missing">مطلوب منح الصلاحية</string>
+</resources>

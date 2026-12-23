@@ -1133,6 +1133,9 @@ public final class MainActivity extends Activity {
         Button support = action(getString(R.string.diagnostics), false);
         support.setOnClickListener(v -> showDiagnostics());
         content.addView(support, UiStyle.actionParams(this));
+        Button controls = action(getString(R.string.player_controls), false);
+        controls.setOnClickListener(v -> PlayerControls.show(this));
+        content.addView(controls, UiStyle.actionParams(this));
         updateAlerts = new Switch(this);
         updateAlerts.setText(R.string.daily_alerts);
         updateAlerts.setTextColor(inkColor);

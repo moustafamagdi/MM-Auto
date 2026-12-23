@@ -17,9 +17,14 @@
         </intent>
     </queries>
     <permission android:name="com.magdi.auto.permission.SUPPORT_ID" android:protectionLevel="signature"/>
+    <permission android:name="${applicationId}.permission.CAR_FEED" android:protectionLevel="signature"/>
     <application android:name=".SupportApplication" android:label="MM Auto" android:icon="@drawable/ic_auto"
         android:theme="@style/AppTheme" android:allowBackup="false" android:supportsRtl="true"
         android:usesCleartextTraffic="false">
+        <provider android:name=".CarFeed" android:authorities="${applicationId}.carfeed" android:permission="${applicationId}.permission.CAR_FEED" android:exported="true"/>
+        <service android:name=".MapsListener" android:label="@string/maps_directions" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="false">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
+        </service>
         <provider android:name=".SharedSupportProvider" android:authorities="${applicationId}.support.identity" android:permission="com.magdi.auto.permission.SUPPORT_ID" android:exported="true"/>
         <activity android:name=".InternalInstallActivity" android:exported="false"/>
         <service android:name=".InternalPairingService" android:exported="false" android:foregroundServiceType="shortService"/>

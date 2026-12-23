@@ -1,0 +1,13 @@
+<resources>
+    <string name="player_controls">Player controls</string>
+    <string name="tube_remote">Open MM Tube remote</string>
+    <string name="iptv_remote">Open MM IPTV remote</string>
+    <string name="maps_directions">Google Maps directions</string>
+    <string name="maps_disclosure">Android notification access covers all notifications. MM Auto reads only Google Maps navigation instructions and shares them with MM Tube and MM IPTV while open. Instructions are never saved.</string>
+    <string name="maps_access">Notification access</string>
+    <string name="seek_step">Seek step for car controls</string>
+    <string name="double_seek">Double tap fullscreen video to seek</string>
+    <string name="remote_missing">Unavailable. Check installation and signature.</string>
+    <string name="maps_ready">Access granted</string>
+    <string name="maps_missing">Access required</string>
+</resources>
